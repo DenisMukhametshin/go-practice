@@ -1,20 +1,38 @@
 package config
 
 import (
+	"errors"
+	"net/url"
 	"os"
 
-	_ "github.com/joho/godotenv/autoload"
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
 	Port string
-	Db   PostgresConfig
+	DB   PostgresConfig
 }
 
 type PostgresConfig struct {
+	User     string
 	Password string
-	Port     int
+	Host     string
+	Port     string
+	DBName   string
 }
+
+func (pc PostgresConfig) GenerateURI() *url.URL {
+	userPassword := url.UserPassword(pc.User, pc.Password)
+
+	return &url.URL{
+		Scheme: "postgres",
+		User:   userPassword,
+		Host:   pc.Host + ":" + pc.Port,
+		Path:   "/" + pc.DBName,
+	}
+}
+
+// conn, err := pgx.Connect(context.Background(), "postgres://username:password@localhost:5432/mydb")
 
 func getEnv(key, defaultValue string) string {
 	value := os.Getenv(key)
@@ -25,10 +43,19 @@ func getEnv(key, defaultValue string) string {
 }
 
 func LoadConfig() (*Config, error) {
+	godotenv.Load()
+	password := os.Getenv("POSTGRES_PASSWORD")
+	if password == "" {
+		return nil, errors.New("POSTGRES_PASSWORD is required")
+	}
 	cfg := &Config{
 		Port: getEnv("PORT", "8080"),
-		Db: PostgresConfig{
-			Password: os.Getenv("POSTGRES_PASSWORD"),
+		DB: PostgresConfig{
+			User:     os.Getenv("POSTGRES_USER"),
+			Password: password,
+			Host:     os.Getenv("POSTGRES_HOST"),
+			Port:     os.Getenv("POSTGRES_PORT"),
+			DBName:   os.Getenv("POSTGRES_DB"),
 		},
 	}
 	return cfg, nil
